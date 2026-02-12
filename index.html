@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>for you ❤️</title>
+  <meta name="theme-color" content="#05050a" />
+  <style>
+    :root{
+      --bg0:#05050a;
+      --bg1:#0b0612;
+      --txt:rgba(255,255,255,.92);
+      --muted:rgba(255,255,255,.70);
+      --faint:rgba(255,255,255,.45);
+      --line:rgba(255,255,255,.30);
+      --glow:rgba(255,255,255,.70);
+      --card:rgba(255,255,255,.06);
+      --cardBorder:rgba(255,255,255,.12);
+    }
+
+    html,body{height:100%; margin:0; background:linear-gradient(135deg,var(--bg0),var(--bg1)); color:var(--txt);}
+    body{overflow:hidden; font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;}
+
+    canvas{position:fixed; inset:0; width:100%; height:100%; display:block;}
+
+    /* Soft vignette */
+    .vignette{
+      position:fixed; inset:-20%;
+      background:radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 35%, rgba(0,0,0,.55) 75%, rgba(0,0,0,.78) 100%);
+      pointer-events:none;
+    }
+
+    /* UI overlay */
+    .ui{
+      position:fixed; inset:0;
+      display:flex; align-items:center; justify-content:center;
+      padding:24px;
+    }
+
+    .frame{
+      width:min(860px, 96vw);
+      border-radius:26px;
+      background:var(--card);
+      border:1px solid var(--cardBorder);
+      box-shadow:0 22px 70px rgba(0,0,0,.55);
+      padding:26px 22px;
+      backdrop-filter: blur(8px);
+    }
+
+    .top{
+      display:flex; align-items:center; justify-content:space-between;
+      gap:12px; margin-bottom:10px;
+    }
+
+    .badge{
+      font-size:12px;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.08);
+      color:rgba(255,255,255,.88);
+      user-select:none;
+      letter-spacing:.2px;
+    }
+
+    .btn{
+      appearance:none;
+      border:1px solid rgba(255,255,255,.16);
+      background:rgba(255,255,255,.10);
+      color:rgba(255,255,255,.92);
+      border-radius:999px;
+      padding:10px 14px;
+      font-size:13px;
+      cursor:pointer;
+      transition: transform .08s ease, background .2s ease, border-color .2s ease;
+      user-select:none;
+    }
+    .btn:hover{ background:rgba(255,255,255,.13); border-color:rgba(255,255,255,.20); }
+    .btn:active{ transform: scale(.98); }
+
+    .center{
+      text-align:center;
+      padding:18px 10px 10px;
+    }
+
+    .loading{
+      font-size:14px;
+      color:var(--muted);
+      letter-spacing:.3px;
+      margin:0 0 10px 0;
+      opacity:0;
+      transition:opacity .5s ease;
+    }
+
+    .stage{
+      min-height:210px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      flex-direction:column;
+      gap:10px;
+      padding:8px 6px;
+    }
+
+    .line{
+      font-size:22px;
+      line-height:1.25;
+      letter-spacing:-.3px;
+      margin:0;
+      opacity:0;
+      transform: translateY(8px);
+      transition: opacity .9s ease, transform .9s ease;
+      max-width: 44ch;
+    }
+    .line.small{ font-size:16px; color:var(--muted); letter-spacing:0; max-width: 52ch; }
+    .line.finale{ font-size:24px; max-width: 42ch; }
+    .line.reallysmall{ font-size:13px; color:var(--faint); letter-spacing:.2px; }
+
+    .line.show{
+      opacity:1;
+      transform: translateY(0);
+    }
+
+    .spacer{ height:8px; }
+
+    .hint{
+      margin-top:12px;
+      font-size:13px;
+      color:var(--faint);
+      opacity:0;
+      transition:opacity .6s ease;
+      user-select:none;
+    }
+    .hint.show{ opacity:1; }
+
+    .footer{
+      text-align:center;
+      margin-top:10px;
+      font-size:12px;
+      color:rgba(255,255,255,.55);
+      user-select:none;
+    }
+
+    .fadeOut{
+      opacity:0 !important;
+      transform: translateY(6px) !important;
+      transition: opacity .7s ease, transform .7s ease !important;
+    }
+
+    /* Mobile polish */
+    @media (max-width:420px){
+      .frame{ padding:22px 16px; }
+      .line{ font-size:20px; }
+      .line.finale{ font-size:22px; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="sky"></canvas>
+  <div class="vignette"></div>
+
+  <div class="ui">
+    <div class="frame" id="frame">
+      <div class="top">
+        <div class="badge" id="badge">valentine.exe</div>
+        <button class="btn" id="btnSkip" title="Skip to the end">skip</button>
+      </div>
+
+      <div class="center">
+        <p class="loading" id="loading">loading something important…</p>
+
+        <div class="stage" id="stage" aria-live="polite"></div>
+
+        <div class="hint" id="hint">tap anywhere to continue</div>
+      </div>
+
+      <div class="footer" id="footer">made with love in ireland 🇮🇪 for the netherlands 🇳🇱</div>
+    </div>
+  </div>
+
+  <script>
+    /*****************************************************************
+     * CUSTOMIZE THESE
+     *****************************************************************/
+    const SETTINGS = {
+      // Names/labels (optional)
+      leftLabel: "ireland",
+      rightLabel: "netherlands",
+
+      // Final tiny line
+      finalTiny: "you are my once in a lifetime.",
+
+      finaleLine1: "i love you, mo chroi",
+      finaleLine2: "be my Valentine? ❤️",
+
+      // Speed controls (ms)
+      baseDelay: 1400,      // gap between lines
+      fadeInDelay: 350,     // first fade
+      tapAdvance: true
+    };
+
+    /*****************************************************************
+     * STARFIELD + TWO SPECIAL STARS
+     *****************************************************************/
+    const canvas = document.getElementById("sky");
+    const ctx = canvas.getContext("2d", { alpha: true });
+
+    const DPR = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    let W = 0, H = 0;
+
+    function resize(){
+      W = canvas.clientWidth = window.innerWidth;
+      H = canvas.clientHeight = window.innerHeight;
+      canvas.width = Math.floor(W * DPR);
+      canvas.height = Math.floor(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    window.addEventListener("resize", resize, { passive:true });
+    resize();
+
+    // Background stars
+    const STAR_COUNT = Math.floor(Math.max(140, (W * H) / 9000));
+    const stars = [];
+    function rand(min,max){ return Math.random()*(max-min)+min; }
+
+    for(let i=0;i<STAR_COUNT;i++){
+      stars.push({
+        x: rand(0,W),
+        y: rand(0,H),
+        r: rand(0.6, 1.8),
+        a: rand(0.10, 0.55),
+        tw: rand(0.004, 0.014),
+        vx: rand(-0.06, 0.06),
+        vy: rand(-0.04, 0.04),
+      });
+    }
+
+    // Two "special" stars (the ones that move together)
+    const special = {
+      // Start positions: left-ish, right-ish
+      a: { x: W*0.32, y: H*0.52, r: 2.7, glow: 0 },
+      b: { x: W*0.68, y: H*0.48, r: 2.7, glow: 0 },
+      // Target positions (center)
+      targetAx: W*0.48, targetAy: H*0.50,
+      targetBx: W*0.52, targetBy: H*0.50,
+      // Motion state
+      t: 0,          // 0..1 approach
+      active: false,
+      connected: false,
+      dimOthers: 0,  // 0..1
+      lineGlow: 0,   // 0..1
+      labelAlpha: 0
+    };
+
+    function updateTargets(){
+      special.targetAx = W*0.48; special.targetAy = H*0.50;
+      special.targetBx = W*0.52; special.targetBy = H*0.50;
+      // Re-center gently if resize happens mid-scene
+      special.a.x = Math.min(W-20, Math.max(20, special.a.x));
+      special.b.x = Math.min(W-20, Math.max(20, special.b.x));
+      special.a.y = Math.min(H-20, Math.max(20, special.a.y));
+      special.b.y = Math.min(H-20, Math.max(20, special.b.y));
+    }
+    window.addEventListener("resize", updateTargets, { passive:true });
+
+    // Smoothstep
+    function smoothstep(t){
+      t = Math.max(0, Math.min(1, t));
+      return t*t*(3 - 2*t);
+    }
+
+    function draw(){
+      ctx.clearRect(0,0,W,H);
+
+      // Dim factor for background when special moment starts
+      const dim = special.dimOthers; // 0..1
+
+      // Stars drift + twinkle
+      for(const s of stars){
+        s.x += s.vx;
+        s.y += s.vy;
+        if(s.x < -10) s.x = W + 10;
+        if(s.x > W + 10) s.x = -10;
+        if(s.y < -10) s.y = H + 10;
+        if(s.y > H + 10) s.y = -10;
+
+        s.a += (Math.random() - 0.5) * s.tw;
+        s.a = Math.max(0.06, Math.min(0.65, s.a));
+
+        const alpha = s.a * (1 - dim*0.70);
+        ctx.beginPath();
+        ctx.fillStyle = `rgba(255,255,255,${alpha})`;
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
+        ctx.fill();
+      }
+
+      // Move special stars if active
+      if(special.active){
+        // ease
+        const e = smoothstep(special.t);
+
+        // Interpolate to targets
+        special.a.x = special.a.x + (special.targetAx - special.a.x) * (0.020 + 0.060*e);
+        special.a.y = special.a.y + (special.targetAy - special.a.y) * (0.020 + 0.060*e);
+        special.b.x = special.b.x + (special.targetBx - special.b.x) * (0.020 + 0.060*e);
+        special.b.y = special.b.y + (special.targetBy - special.b.y) * (0.020 + 0.060*e);
+
+        // Progress t increases gradually until ~1
+        special.t = Math.min(1, special.t + 0.006);
+
+        // Glow ramps
+        special.a.glow = Math.min(1, special.a.glow + 0.010);
+        special.b.glow = Math.min(1, special.b.glow + 0.010);
+        special.dimOthers = Math.min(1, special.dimOthers + 0.008);
+
+        // Connection line appears when close enough
+        const dx = special.b.x - special.a.x;
+        const dy = special.b.y - special.a.y;
+        const dist = Math.hypot(dx, dy);
+
+        if(dist < 110){
+          special.connected = true;
+          special.lineGlow = Math.min(1, special.lineGlow + 0.016);
+          special.labelAlpha = Math.min(1, special.labelAlpha + 0.010);
+        }
+      }
+
+      // Draw connection line
+      if(special.connected){
+        ctx.save();
+        ctx.lineWidth = 1.2;
+        const lg = special.lineGlow;
+        ctx.strokeStyle = `rgba(255,255,255,${0.12 + 0.28*lg})`;
+        ctx.beginPath();
+        ctx.moveTo(special.a.x, special.a.y);
+        ctx.lineTo(special.b.x, special.b.y);
+        ctx.stroke();
+
+        // Soft glow
+        ctx.shadowColor = `rgba(255,255,255,${0.18 + 0.40*lg})`;
+        ctx.shadowBlur = 14 + 28*lg;
+        ctx.strokeStyle = `rgba(255,255,255,${0.10 + 0.18*lg})`;
+        ctx.beginPath();
+        ctx.moveTo(special.a.x, special.a.y);
+        ctx.lineTo(special.b.x, special.b.y);
+        ctx.stroke();
+        ctx.restore();
+
+        // Labels
+        const la = special.labelAlpha;
+        if(la > 0.02){
+          ctx.save();
+          ctx.font = "12px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+          ctx.fillStyle = `rgba(255,255,255,${0.45*la})`;
+          ctx.textAlign = "center";
+          ctx.fillText(SETTINGS.leftLabel, special.a.x, special.a.y - 18);
+          ctx.fillText(SETTINGS.rightLabel, special.b.x, special.b.y - 18);
+          ctx.restore();
+        }
+      }
+
+      // Draw special stars on top
+      drawSpecialStar(special.a);
+      drawSpecialStar(special.b);
+
+      requestAnimationFrame(draw);
+    }
+
+    function drawSpecialStar(st){
+      // Base
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(255,255,255,${0.55 + 0.35*st.glow})`;
+      ctx.arc(st.x, st.y, st.r, 0, Math.PI*2);
+      ctx.fill();
+
+      // Glow
+      ctx.save();
+      ctx.shadowColor = `rgba(255,255,255,${0.25 + 0.55*st.glow})`;
+      ctx.shadowBlur = 18 + 35*st.glow;
+      ctx.beginPath();
+      ctx.fillStyle = `rgba(255,255,255,${0.10 + 0.20*st.glow})`;
+      ctx.arc(st.x, st.y, st.r + 1.2 + 2.0*st.glow, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    draw();
+
+    /*****************************************************************
+     * STORY ENGINE (timed fade-in lines + tap to continue)
+     *****************************************************************/
+    const loadingEl = document.getElementById("loading");
+    const stageEl = document.getElementById("stage");
+    const hintEl = document.getElementById("hint");
+    const btnSkip = document.getElementById("btnSkip");
+
+    const scenes = [
+      // Scene 0: loading
+      {
+        start: () => {
+          loadingEl.style.opacity = "1";
+          hintEl.classList.remove("show");
+        },
+        lines: []
+      },
+
+      // Scene 1: intro lines
+      {
+        start: () => {
+          loadingEl.classList.add("fadeOut");
+          setTimeout(()=>{ loadingEl.style.display = "none"; }, 700);
+          hintEl.classList.add("show");
+        },
+        lines: [
+          { text: "there are 8 billion people in the world", cls: "" },
+          { text: "different countries", cls: "small" },
+          { text: "different lives", cls: "small" },
+          { text: "different timelines", cls: "small" },
+          { text: "somehow… out of all of that", cls: "" },
+          { text: "i ended up finding you", cls: "" },
+        ]
+      },
+
+      // Scene 2: the map moment (activate the two stars + labels)
+      {
+        start: () => {
+          special.active = true;
+        },
+        lines: [
+          { text: `${SETTINGS.leftLabel}`, cls: "small" },
+          { text: `${SETTINGS.rightLabel}`, cls: "small" },
+          { text: "different skies", cls: "" },
+          { text: "same universe", cls: "" },
+          { text: "i don’t think that’s random", cls: "" },
+          { text: "i think some things are meant", cls: "" },
+        ]
+      },
+
+      // Scene 3: tenderness + certainty
+      {
+        start: () => {},
+        lines: [
+          { text: "because i have never", cls: "" },
+          { text: "felt this calm", cls: "" },
+          { text: "this sure", cls: "" },
+          { text: "this pulled toward someone", cls: "" },
+        ]
+      },
+
+      // Scene 4: the “if i was there” moment
+      {
+        start: () => {},
+        lines: [
+          { text: "if i was standing in front of you right now", cls: "small" },
+          { text: "i wouldn’t rush it", cls: "" },
+          { text: "i’d step closer", cls: "" },
+          { text: "i’d put my hand on your waist", cls: "" },
+          { text: "i’d look at you the way i do on our calls", cls: "small" },
+          { text: "and i’d kiss you", cls: "" },
+        ]
+      },
+
+      // Scene 5: finale
+      {
+        start: () => {},
+        lines: [
+          { text: SETTINGS.finaleLine1, cls: "finale" },
+          { text: SETTINGS.finaleLine2, cls: "finale" },
+          { text: SETTINGS.finalTiny, cls: "reallysmall" },
+        ]
+      }
+    ];
+
+    let sceneIndex = 0;
+    let lineIndex = 0;
+    let canAdvance = false;
+    let autoTimer = null;
+
+    function clearStage(){
+      stageEl.innerHTML = "";
+      lineIndex = 0;
+    }
+
+    function showLine(line){
+      const p = document.createElement("p");
+      p.className = `line ${line.cls || ""}`;
+      p.textContent = line.text;
+      stageEl.appendChild(p);
+      // next tick for transition
+      requestAnimationFrame(()=> p.classList.add("show"));
+    }
+
+    function runSceneStart(){
+      const scene = scenes[sceneIndex];
+      if(scene && typeof scene.start === "function") scene.start();
+    }
+
+    function advanceLine(){
+      const scene = scenes[sceneIndex];
+      if(!scene) return;
+
+      // scene with no lines
+      if(scene.lines.length === 0){
+        // move on quickly
+        sceneIndex = Math.min(scenes.length - 1, sceneIndex + 1);
+        clearStage();
+        runSceneStart();
+        scheduleAuto();
+        return;
+      }
+
+      // Show next line
+      if(lineIndex < scene.lines.length){
+        showLine(scene.lines[lineIndex]);
+        lineIndex++;
+        canAdvance = true;
+      } else {
+        // move to next scene
+        sceneIndex = Math.min(scenes.length - 1, sceneIndex + 1);
+        clearStage();
+        runSceneStart();
+      }
+    }
+
+    function scheduleAuto(){
+      if(autoTimer) clearInterval(autoTimer);
+      if(SETTINGS.tapAdvance) return; // tap-driven by default
+      autoTimer = setInterval(() => {
+        advanceLine();
+      }, SETTINGS.baseDelay);
+    }
+
+    function startStory(){
+      runSceneStart();
+
+      // Let loading sit briefly
+      setTimeout(()=>{
+        sceneIndex = 1;
+        clearStage();
+        runSceneStart();
+        advanceLine(); // first line
+        // if not tap advance, start auto
+        scheduleAuto();
+      }, SETTINGS.fadeInDelay + 650);
+    }
+
+    function onTap(){
+      if(!SETTINGS.tapAdvance) return;
+      // On tap, advance one line
+      // tiny debounce so spam taps don't skip too hard
+      if(!canAdvance) return;
+      canAdvance = false;
+      advanceLine();
+      setTimeout(()=>{ canAdvance = true; }, 180);
+    }
+
+    document.addEventListener("click", (e) => {
+      // don't treat skip button click as tap
+      if(e.target && e.target.id === "btnSkip") return;
+      onTap();
+    }, { passive:true });
+
+    document.addEventListener("touchstart", (e) => {
+      // ignore touches on button
+      if(e.target && e.target.id === "btnSkip") return;
+      onTap();
+    }, { passive:true });
+
+    btnSkip.addEventListener("click", () => {
+      // Jump to finale cleanly
+      sceneIndex = scenes.length - 1;
+      clearStage();
+      special.active = true;
+      special.connected = true;
+      special.dimOthers = 1;
+      special.lineGlow = 1;
+      special.labelAlpha = 1;
+      runSceneStart();
+
+      // Show all finale lines at once (with stagger)
+      const finale = scenes[sceneIndex].lines;
+      finale.forEach((ln, i) => {
+        setTimeout(()=> showLine(ln), 160 * i);
+      });
+
+      hintEl.classList.remove("show");
+    });
+
+    // Kick off
+    startStory();
+  </script>
+</body>
+</html>
